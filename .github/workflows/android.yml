@@ -1,0 +1,53 @@
+name: Android Release Build
+
+on:
+  # 仅在推送 Tag 时触发，例如：git push origin v1.0.0
+  push:
+    tags:
+      - 'v*.*.*' # 匹配 v1.0.0, v1.2.3 等格式的 Tag
+
+jobs:
+  build_and_release:
+    # 授予写入权限，用于创建 Release 和上传资产
+    permissions:
+      contents: write
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出代码 (Checkout code)
+        uses: actions/checkout@v4
+
+      - name: 设置 JDK 17 (Set up JDK 17)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: 设置 Android SDK (Set up Android SDK)
+        uses: android-actions/setup-android@v3
+
+      - name: 授予 gradlew 执行权限 (Grant execute permission for gradlew)
+        run: chmod +x gradlew
+
+      - name: 单元测试 (Unit tests)
+        run: ./gradlew testDebugUnitTest
+
+      - name: 构建 Release APK（debug 签名）(Build Release APK)
+        # release 已配置 debug keystore 签名 + 全量 R8，无需发布密钥即可安装
+        run: ./gradlew assembleRelease
+
+      # --- 关键步骤：创建 Release 草稿并上传 APK ---
+      - name: 获取 Tag 名称 (Get Tag Name)
+        id: tag
+        run: echo "TAG_NAME=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+
+      - name: 创建 Release 草稿并上传 Release APK (Create Draft Release and Upload APK)
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Release ${{ steps.tag.outputs.TAG_NAME }}
+          tag_name: ${{ steps.tag.outputs.TAG_NAME }}
+          files: app/build/outputs/apk/release/app-release.apk
+          token: ${{ secrets.GITHUB_TOKEN }}
